@@ -112,3 +112,41 @@ class URLGuardTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ClientIPTests(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(server, 'TRUST_PROXY', True)
+        self.addCleanup(patcher.stop)
+        patcher.start()
+
+    class FakeHeaders:
+        def __init__(self, data):
+            self.data = data
+
+        def get(self, name, default=''):
+            return self.data.get(name, default)
+
+    def fake_handler(self, headers, remote):
+        class H:
+            pass
+        h = H()
+        h.headers = self.FakeHeaders(headers)
+        h.client_address = (remote, 0)
+        return h
+
+    def test_uses_proxy_appended_entry(self):
+        h = self.fake_handler({'X-Forwarded-For': '9.9.9.9, 203.0.113.7'},
+                              '198.51.100.2')
+        self.assertEqual(server.client_ip(h), '203.0.113.7')
+
+    def test_uses_single_proxy_value(self):
+        h = self.fake_handler({'X-Forwarded-For': '203.0.113.7'},
+                              '198.51.100.2')
+        self.assertEqual(server.client_ip(h), '203.0.113.7')
+
+    def test_ignores_xff_without_trust(self):
+        with mock.patch.object(server, 'TRUST_PROXY', False):
+            h = self.fake_handler({'X-Forwarded-For': '9.9.9.9'},
+                                  '198.51.100.2')
+            self.assertEqual(server.client_ip(h), '198.51.100.2')

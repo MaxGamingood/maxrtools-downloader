@@ -373,7 +373,9 @@ def client_ip(handler):
     if TRUST_PROXY:
         xff = handler.headers.get('X-Forwarded-For', '')
         if xff:
-            return xff.split(',', 1)[0].strip()
+            # A client can supply its own X-Forwarded-For; the trusted proxy
+            # appends the real address at the end. Take the rightmost entry.
+            return xff.split(',')[-1].strip()
     return handler.client_address[0]
 
 
