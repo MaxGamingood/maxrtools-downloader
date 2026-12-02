@@ -15,6 +15,7 @@ The service is cobalt-compatible for the subset MaxTools needs:
 Configuration is via environment variables; see .env.example and README.md.
 """
 import argparse
+import ipaddress
 import json
 import os
 import re
@@ -29,7 +30,7 @@ import time
 import traceback
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCK = threading.Lock()
@@ -56,7 +57,76 @@ WARP_DIR = os.environ.get('WARP_DIR', '/tmp/warp').strip()
 WARP_PORT = int(os.environ.get('WARP_PORT', '25344'))
 WARP_ROTATE = os.environ.get('WARP_ROTATE', '1').lower() in ('1', 'true', 'yes')
 WARP_LOCK = threading.Lock()
-YT_RE = re.compile(r'^https?://(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)/', re.I)
+YOUTUBE_HOSTS = frozenset((
+    'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
+    'youtu.be', 'www.youtu.be',
+))
+YOUTUBE_ID_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
+
+
+def _public_host(host, port):
+    """Resolve a host and reject any private, loopback or reserved answer."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    if not infos:
+        return False
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            return False
+        if not ip.is_global:
+            return False
+    return True
+
+
+def is_safe_youtube_url(raw):
+    """Accept only single-video YouTube URLs on public addresses.
+
+    The allowlist is deliberately narrow: exact YouTube hostnames, no userinfo,
+    no explicit port, a recognised video path, and a DNS answer that contains
+    only global addresses. This blocks the usual SSRF payloads (loopback,
+    RFC1918, cloud metadata, DNS rebinding) before yt-dlp ever sees the URL.
+    """
+    if not isinstance(raw, str):
+        return False
+    raw = raw.strip()
+    if not raw or len(raw) > 2048:
+        return False
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        return False
+    if parsed.scheme not in ('http', 'https'):
+        return False
+    if parsed.username or parsed.password:
+        return False
+    host = (parsed.hostname or '').rstrip('.').lower()
+    if host not in YOUTUBE_HOSTS:
+        return False
+    try:
+        if parsed.port is not None:
+            return False
+    except ValueError:
+        return False
+    path = parsed.path or ''
+    if host in ('youtu.be', 'www.youtu.be'):
+        video_id = path.strip('/')
+        if not YOUTUBE_ID_RE.match(video_id):
+            return False
+    elif path == '/watch':
+        video_id = (parse_qs(parsed.query).get('v') or [''])[0]
+        if not YOUTUBE_ID_RE.match(video_id):
+            return False
+    elif path.startswith(('/shorts/', '/live/', '/embed/')):
+        video_id = path.split('/', 2)[2].strip('/')
+        if not YOUTUBE_ID_RE.match(video_id):
+            return False
+    else:
+        return False
+    return _public_host(host, 443 if parsed.scheme == 'https' else 80)
 QUAL = ('max', '2160', '1440', '1080', '720', '480', '360', '240')
 AUDIO = ('mp3', 'm4a', 'opus', 'wav')
 YT_CLIENTS = ('android', 'ios', 'tv', 'mweb', 'web', 'web_safari',
@@ -103,7 +173,7 @@ def build_cmd(binary, req, outdir, proxy=None, client=None):
         except ValueError:
             quality = '720'
     out = os.path.join(outdir, '%(title).80s [%(id)s].%(ext)s')
-    cmd = [binary, '--no-playlist', '--no-progress', '--newline',
+    cmd = [binary, '--ignore-config', '--no-playlist', '--no-progress', '--newline',
            '--socket-timeout', '30', '--retries', '3',
            '--fragment-retries', '3',
            '--concurrent-fragments', str(STREAM_FRAGMENTS), '-o', out]
@@ -159,7 +229,7 @@ def stream_format(req, kind):
 
 
 def build_stream_cmd(binary, req, kind, proxy=None, client=None):
-    cmd = [binary, '--no-playlist', '--no-progress',
+    cmd = [binary, '--ignore-config', '--no-playlist', '--no-progress',
            '--socket-timeout', '30', '--retries', '3',
            '--fragment-retries', '3',
            '--concurrent-fragments', str(STREAM_FRAGMENTS),
@@ -431,6 +501,7 @@ class Handler(BaseHTTPRequestHandler):
                 'name': 'MaxTools hosted downloader',
                 'account': False,
                 'stream': True,
+                'guard': 'youtube-only',
             })
         if path == '/':
             binary = find_ytdlp()
@@ -440,6 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                 'account': False,
                 'proxy': bool(YTDLP_PROXY),
                 'stream': True,
+                'guard': 'youtube-only',
                 'ytdlp': yt_version(binary) if binary else None,
             })
         self._json(404, error('error.file.gone'))
@@ -777,7 +849,7 @@ class Handler(BaseHTTPRequestHandler):
         if req is None:
             return
         url = str(req.get('url') or '').strip()
-        if not YT_RE.match(url):
+        if not is_safe_youtube_url(url):
             return self._json(200, error('error.api.link.invalid'))
         if req.get('cookiesTxt') or req.get('cookiesFromBrowser'):
             # Deliberately unsupported: this is a public anonymous service.

@@ -18,6 +18,20 @@ It is intentionally **anonymous-only**:
   Google password to this service; a cookies.txt upload to a public server is
   also unsafe because cookies can grant full account access.
 
+## Security
+
+- Only single-video YouTube URLs are accepted: exact YouTube hostnames, no
+  userinfo, no explicit port, a recognised video path, and a DNS answer that
+  contains only public addresses. Loopback, RFC1918, link-local, cloud
+  metadata and non-HTTP(S) targets are rejected before yt-dlp starts.
+- yt-dlp runs with `--ignore-config`, so a stray config file cannot add
+  commands or options.
+- The Docker build pins `yt-dlp` with the `YTDLP_VERSION` build arg
+  (`2026.11.23` by default). Bump it deliberately after reviewing the yt-dlp
+  release notes; do not float on `latest`.
+- Tests for the URL guard live in `tests/test_url_guard.py` and run with
+  `python3 -m unittest discover -s tests -v`.
+
 The service is cobalt-compatible for the subset MaxTools uses:
 
 ```text

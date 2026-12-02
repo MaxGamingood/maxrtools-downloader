@@ -27,6 +27,8 @@ Cloudflare blocks it, use a residential/ISP proxy or the home-device setup in
 - Dockerfile: `./Dockerfile`
 - Health check path: `/health`
 - Public repo: <https://github.com/MaxGamingood/maxrtools-downloader>
+- yt-dlp: pinned by the Dockerfile `YTDLP_VERSION` build arg (currently
+  `2026.11.23`). Change it in the repo and redeploy; do not unpin it.
 
 Environment:
 

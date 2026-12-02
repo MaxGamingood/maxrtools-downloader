@@ -1,5 +1,9 @@
 FROM python:3.12-slim
 
+# Pin the downloader so a rebuild cannot silently change the security baseline.
+# Bump this deliberately after checking the yt-dlp release notes.
+ARG YTDLP_VERSION=2026.11.23
+
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     TMPDIR=/tmp \
@@ -9,7 +13,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir --upgrade yt-dlp \
+    && pip install --no-cache-dir "yt-dlp==${YTDLP_VERSION}" \
     && curl -fL --retry 3 -o /usr/local/bin/wgcf \
        https://github.com/ViRb3/wgcf/releases/download/v2.3.1/wgcf_2.3.1_linux_amd64 \
     && chmod 0755 /usr/local/bin/wgcf \
