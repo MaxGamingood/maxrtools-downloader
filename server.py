@@ -42,6 +42,9 @@ MAX_BODY = 64 * 1024
 MAX_COOKIES = 0
 SITE_ORIGINS = [o.strip().rstrip('/') for o in os.environ.get(
     'ALLOWED_ORIGINS', 'https://maxrtools.netlify.app,https://tools.maxrtools.workers.dev').split(',') if o.strip()]
+WORKER_ORIGIN = 'https://tools.maxrtools.workers.dev'
+if WORKER_ORIGIN not in SITE_ORIGINS:
+    SITE_ORIGINS.append(WORKER_ORIGIN)
 MAX_CONCURRENT = max(1, int(os.environ.get('MAX_CONCURRENT', '2')))
 RATE_LIMIT = max(1, int(os.environ.get('RATE_LIMIT', '8')))
 RATE_WINDOW = max(1, int(os.environ.get('RATE_WINDOW', '60')))
