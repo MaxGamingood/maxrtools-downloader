@@ -9,7 +9,7 @@ services:
       - key: PORT
         value: 10000
       - key: ALLOWED_ORIGINS
-        value: https://maxrtools.netlify.app
+        value: https://maxrtools.netlify.app,https://tools.maxrtools.workers.dev
       - key: TRUST_PROXY
         value: 1
       - key: MAX_CONCURRENT

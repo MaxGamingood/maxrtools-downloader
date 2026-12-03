@@ -31,7 +31,7 @@ Set at least:
 ```dotenv
 BIND=0.0.0.0
 PORT=8080
-ALLOWED_ORIGINS=https://maxrtools.netlify.app
+ALLOWED_ORIGINS=https://maxrtools.netlify.app,https://tools.maxrtools.workers.dev
 TRUST_PROXY=1
 PUBLIC_BASE_URL=https://YOUR_DEVICE.YOUR_TAILNET.ts.net
 MAX_CONCURRENT=1

@@ -33,7 +33,7 @@ Cloudflare blocks it, use a residential/ISP proxy or the home-device setup in
 Environment:
 
 ```text
-ALLOWED_ORIGINS=https://maxrtools.netlify.app
+ALLOWED_ORIGINS=https://maxrtools.netlify.app,https://tools.maxrtools.workers.dev
 TRUST_PROXY=1
 MAX_CONCURRENT=1
 RATE_LIMIT=6
